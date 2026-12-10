@@ -145,7 +145,7 @@ def run_dryrun(
     image=image,
     gpu="H200:2",
     cpu=32,
-    memory=524288,  # 512 GiB host RAM for CPU FP32 master + packed snapshots + G2 coalescing ref
+    memory=622592,  # 608 GiB host RAM for CPU FP32 master + BF16 grads + packed snapshots + G2 ref
     timeout=7200,
     volumes={"/hf_cache": hf_cache_vol, "/results": results_vol},
 )

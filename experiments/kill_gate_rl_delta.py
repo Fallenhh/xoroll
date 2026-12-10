@@ -280,11 +280,11 @@ class CpuFp32AdamW:
             self.exp_avg[name] = torch.zeros_like(m, dtype=self.state_dtype)
             self.exp_avg_sq[name] = torch.zeros_like(m, dtype=self.state_dtype)
 
-            # Immediately offload each grad to CPU during backward to keep peak GPU grad VRAM ~1 GB
+            # Immediately offload each grad to CPU (BF16, lossless vs GPU BF16 grad) during backward
             def _make_hook(param_name: str):
                 def _hook(param):
                     if param.grad is not None:
-                        g_cpu = param.grad.detach().to(device="cpu", dtype=torch.float32)
+                        g_cpu = param.grad.detach().to(device="cpu", dtype=torch.bfloat16)
                         if param_name in self.cpu_grads:
                             self.cpu_grads[param_name].add_(g_cpu)
                         else:
@@ -320,6 +320,8 @@ class CpuFp32AdamW:
                     continue
                 g = p.grad.detach().to(device="cpu", dtype=torch.float32)
                 p.grad = None
+            else:
+                g = g.float()
             w = self.master[name]
             if self.weight_decay != 0.0:
                 w.mul_(1.0 - self.lr * self.weight_decay)
