@@ -268,6 +268,7 @@ class CpuFp32AdamW:
         self.master: Dict[str, torch.Tensor] = {}
         self.exp_avg: Dict[str, torch.Tensor] = {}
         self.exp_avg_sq: Dict[str, torch.Tensor] = {}
+        self.cpu_grads: Dict[str, torch.Tensor] = {}
         # For row-sparse PLE shards: name -> {row_idx: (master_f32, m_f32, v_f32)}
         self.ple_rows: Dict[str, Dict[int, Tuple[torch.Tensor, torch.Tensor, torch.Tensor]]] = {
             n: {} for n, _ in sparse_ple_params
@@ -279,7 +280,22 @@ class CpuFp32AdamW:
             self.exp_avg[name] = torch.zeros_like(m, dtype=self.state_dtype)
             self.exp_avg_sq[name] = torch.zeros_like(m, dtype=self.state_dtype)
 
+            # Immediately offload each grad to CPU during backward to keep peak GPU grad VRAM ~1 GB
+            def _make_hook(param_name: str):
+                def _hook(param):
+                    if param.grad is not None:
+                        g_cpu = param.grad.detach().to(device="cpu", dtype=torch.float32)
+                        if param_name in self.cpu_grads:
+                            self.cpu_grads[param_name].add_(g_cpu)
+                        else:
+                            self.cpu_grads[param_name] = g_cpu
+                        param.grad = None
+                return _hook
+
+            p.register_post_accumulate_grad_hook(_make_hook(name))
+
     def zero_grad(self):
+        self.cpu_grads.clear()
         for _, p in self.dense_params:
             p.grad = None
         for _, p in self.sparse_ple_params:
@@ -298,10 +314,12 @@ class CpuFp32AdamW:
         inv_sqrt_bc2 = 1.0 / math.sqrt(bc2)
 
         for name, p in self.dense_params:
-            if p.grad is None:
-                continue
-            g = p.grad.detach().to(device="cpu", dtype=torch.float32)
-            p.grad = None
+            g = self.cpu_grads.pop(name, None)
+            if g is None:
+                if p.grad is None:
+                    continue
+                g = p.grad.detach().to(device="cpu", dtype=torch.float32)
+                p.grad = None
             w = self.master[name]
             if self.weight_decay != 0.0:
                 w.mul_(1.0 - self.lr * self.weight_decay)
