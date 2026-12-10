@@ -62,6 +62,7 @@ def _exec_kill_gate(
     optimizer: str,
     adam_state_dtype: str,
     snapshot_device: str,
+    device_map: str,
     train_ple: bool,
     coalesce_start: int,
     coalesce_ks: str,
@@ -86,6 +87,8 @@ def _exec_kill_gate(
         adam_state_dtype,
         "--snapshot-device",
         snapshot_device,
+        "--device-map",
+        device_map,
         "--coalesce-start",
         str(coalesce_start),
         "--coalesce-ks",
@@ -97,8 +100,10 @@ def _exec_kill_gate(
         cmd.append("--train-ple")
 
     print(f"[Modal] Running: {' '.join(cmd)}", flush=True)
-    subprocess.run(cmd, check=True)
-    hf_cache_vol.commit()
+    try:
+        subprocess.run(cmd, check=True)
+    finally:
+        hf_cache_vol.commit()
     results_vol.commit()
 
     with open(out_path, "r") as f:
@@ -128,6 +133,7 @@ def run_dryrun(
         optimizer="cpu_fp32_adamw",
         adam_state_dtype="bfloat16",
         snapshot_device="gpu",
+        device_map="auto",
         train_ple=False,
         coalesce_start=coalesce_start,
         coalesce_ks=coalesce_ks,
@@ -139,7 +145,7 @@ def run_dryrun(
     image=image,
     gpu="H200:2",
     cpu=32,
-    memory=458752,  # 448 GiB host RAM for exact CPU FP32 master weights + G2 coalescing ref
+    memory=524288,  # 512 GiB host RAM for CPU FP32 master + packed snapshots + G2 coalescing ref
     timeout=7200,
     volumes={"/hf_cache": hf_cache_vol, "/results": results_vol},
 )
@@ -148,7 +154,8 @@ def run_qwen4(
     steps: int = 100,
     lr: float = 3e-6,
     adam_state_dtype: str = "bfloat16",
-    snapshot_device: str = "gpu",
+    snapshot_device: str = "cpu",
+    device_map: str = "balanced",
     train_ple: bool = False,
     coalesce_start: int = 20,
     coalesce_ks: str = "5,10,25",
@@ -161,6 +168,7 @@ def run_qwen4(
         optimizer="cpu_fp32_adamw",
         adam_state_dtype=adam_state_dtype,
         snapshot_device=snapshot_device,
+        device_map=device_map,
         train_ple=train_ple,
         coalesce_start=coalesce_start,
         coalesce_ks=coalesce_ks,

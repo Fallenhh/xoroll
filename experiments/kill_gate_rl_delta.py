@@ -164,8 +164,11 @@ def quant_nvfp4_16(w_flat_16):
     s_blk_fp8 = torch.clamp((amax_16 / 6.0) / s_tensor, min=1e-7, max=448.0).to(torch.float8_e4m3fn)
     s_eff = (s_blk_fp8.float() * s_tensor).clamp(min=1e-12)
     x_norm = w_flat_16 / s_eff
-    mids = _get_e2m1_mids(w_flat_16.device)
-    mag = torch.bucketize(x_norm.abs(), mids).to(torch.uint8)
+    ax = x_norm.abs()
+    # Use uint8 threshold accumulation instead of torch.bucketize (avoids 8B/elem int64 peak VRAM)
+    mag = (ax >= 0.25).to(torch.uint8)
+    for thr in (0.75, 1.25, 1.75, 2.5, 3.5, 5.0):
+        mag.add_(ax >= thr)
     sign = (x_norm < 0).to(torch.uint8) << 3
     codes = sign | mag
     return pack_nibbles(codes), s_blk_fp8.view(torch.uint8).contiguous(), s_tensor
