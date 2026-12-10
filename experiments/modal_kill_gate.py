@@ -38,15 +38,17 @@ image = (
         "safetensors",
         "sentencepiece",
         "huggingface_hub",
-        "hf_transfer",
         "einops",
+        "tiktoken",
+        "xgrammar",
+        "pillow",
     )
     .env(
         {
             "HF_HOME": "/hf_cache",
-            "HF_HUB_ENABLE_HF_TRANSFER": "1",
+            "HF_XET_HIGH_PERFORMANCE": "1",
             "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
-            "OMP_NUM_THREADS": "16",
+            "OMP_NUM_THREADS": "32",
         }
     )
     .add_local_file(str(LOCAL_SCRIPT), "/root/kill_gate_rl_delta.py")
